@@ -1,12 +1,11 @@
 {% extends "base.html" %}
 
-{% block title %}Бронирования | {{ site_name }}{% endblock %}
-
 {% block content %}
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h1 class="h2 mb-0">Бронирования</h1>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h1 class="h2 mb-0">{{ title }}</h1>
         <a class="btn btn-primary" href="{% url 'bookings:create' %}">Новое бронирование</a>
     </div>
+    <p class="text-muted mb-3">{{ page_description }}</p>
 
     <form method="get" class="row g-2 align-items-start mb-3 filter-form">
         {% include "bookings/includes/form_field.html" with field=form.q col="col-md-4 col-lg-3" %}
@@ -26,7 +25,7 @@
         <p class="text-danger">Условия с ошибками не применены, остальные фильтры работают</p>
     {% endif %}
 
-    <p class="text-muted">Найдено бронирований: {{ page_obj.paginator.count }}</p>
+    <p class="text-muted">Найдено бронирований: {{ total_bookings }}</p>
 
     <div class="table-responsive">
         <table class="table table-hover bg-white align-middle">
@@ -43,7 +42,7 @@
                 </tr>
             </thead>
             <tbody>
-                {% for booking in page_obj %}
+                {% for booking in bookings %}
                     <tr>
                         <td><a href="{{ booking.get_absolute_url }}">№ {{ booking.id }}</a></td>
                         <td><a href="{{ booking.pet.get_absolute_url }}">{{ booking.pet.name }}</a></td>

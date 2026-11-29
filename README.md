@@ -194,8 +194,7 @@ View-функции не содержат HTML. Они получают данн
 и `{% static %}`:
 
 1. `css/style.css`: фон, фирменный цвет, карточки мест, статусы бронирований;
-2. `js/main.js`: подставляет текущий год в подвал;
-3. `img/logo.svg`: логотип в шапке
+2. `js/main.js`: подставляет текущий год в подвал.
 
 ## База данных и Django ORM
 
@@ -437,6 +436,24 @@ GET даёт 405), ищет бронь среди активных и вызыв
 Все POST-формы содержат `{% csrf_token %}`, без токена Django отвечает
 403.
 
+## Классовые представления (CBV) и примесь DataMixin
+
+Основные страницы переведены на встроенные классы представлений Django
+с общей примесью `DataMixin` в `config/utils.py`:
+
+| Класс | Применение |
+|---|---|
+| `TemplateView` | `HomePageView` — главная страница и ближайшие заезды |
+| `ListView` | `BookingListView` (пагинация `paginate_by = 5`, `allow_empty = True`), `RoomListView`, `PetListView` |
+| `DetailView` | `BookingDetailView`, `RoomDetailView` (по `slug`), `PetDetailView` |
+| `CreateView` | `BookingCreateView` — оформление новой брони через `BookingForm` |
+| `UpdateView` | `BookingUpdateView` — изменение активной брони, `RoomPhotoUpdateView` — загрузка фото места |
+
+Примесь `DataMixin` передаёт в шаблон `base.html` заголовок вкладки
+`title` (статический через `title_page` и динамический через
+`get_mixin_context()`), задаёт `paginate_by = 5` по умолчанию и
+подключается первой в списке наследования.
+
 ## Анализ запросов
 
 При `DEBUG = True` подключается Django Debug Toolbar (панель справа на
@@ -664,6 +681,7 @@ pet-boarding/
 ├── config/                     настройки Django-проекта
 │   ├── settings.py
 │   ├── urls.py                 корневые маршруты
+│   ├── utils.py                примесь DataMixin для CBV
 │   ├── asgi.py
 │   └── wsgi.py
 ├── templates/                  шаблоны уровня проекта
@@ -675,8 +693,7 @@ pet-boarding/
 ├── homepage/                   главная страница
 │   ├── static/homepage/
 │   │   ├── css/style.css
-│   │   ├── js/main.js
-│   │   └── img/logo.svg
+│   │   └── js/main.js
 │   ├── templates/homepage/
 │   │   └── index.html
 │   ├── context_processors.py   общие данные для всех шаблонов
@@ -762,7 +779,8 @@ pet-boarding/
     ├── test_bookings.py
     ├── test_database.py        схема и импорт базы ПР7
     ├── test_orm.py             модели, связи, ORM-запросы, страницы
-    └── test_forms.py           формы, создание, изменение, отмена, фото
+    ├── test_forms.py           формы, создание, изменение, отмена, фото
+    └── test_cbv.py             классовые представления, пагинация, DataMixin
 ```
 
 ## Требования
@@ -831,7 +849,10 @@ pytest -v
 16. формы: преобразование GET-параметров, ошибки отдельных полей,
     запрет прошлой даты, занятое место, недопуск питомца, размер места,
     изменение брони без конфликта с самой собой, отмена только через
-    POST, 404 при повторной отмене, CSRF, загрузка и проверка фото
+    POST, 404 при повторной отмене, CSRF, загрузка и проверка фото;
+17. классовые представления и `DataMixin`: `TemplateView`, `ListView`,
+    `DetailView`, `CreateView`, `UpdateView`, пагинация, `allow_empty`,
+    заголовки страниц и изоляция `extra_context`
 
 Тесты ORM работают с отдельной временной базой, которую pytest-django
 создаёт и удаляет сам.

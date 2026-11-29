@@ -1,5 +1,4 @@
 from django.contrib import messages
-from django.core.paginator import Paginator
 from django.db.models import (
     Avg,
     Count,
@@ -14,16 +13,17 @@ from django.db.models import (
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
+from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from bookings.forms import SORT_FIELDS, BookingFilterForm, BookingForm
 from bookings.models import Booking
+from config.utils import DataMixin
 from db.search import text_search
 from pets.models import Pet
 from rooms.models import Room
 from src.constants import ROOM_SIZES
 from users.models import User
 
-PAGE_SIZE = 5
 DEFAULT_POPULAR_THRESHOLD = 2
 
 
@@ -55,28 +55,52 @@ def filter_bookings(filters: dict):
     return bookings.order_by(*SORT_FIELDS[filters["sort"]])
 
 
-def booking_list(request: HttpRequest) -> HttpResponse:
+class BookingListView(DataMixin, ListView):
     """Список бронирований с формой фильтров, сортировкой и страницами"""
-    form = BookingFilterForm(request.GET)
-    bookings = filter_bookings(form.filters())
-    page_obj = Paginator(bookings, PAGE_SIZE).get_page(
-        request.GET.get("page")
-    )
-    context = {"page_obj": page_obj, "form": form}
-    return render(request, "bookings/booking_list.html", context)
+
+    model = Booking
+    template_name = "bookings/booking_list.html"
+    context_object_name = "bookings"
+    allow_empty = True
+    title_page = "Бронирования"
+    extra_context = {
+        "page_description": "Поиск, фильтрация и управление бронированиями",
+    }
+
+    def get_queryset(self):
+        """Сформировать выборку бронирований по фильтрам и сортировке"""
+        self.filter_form = BookingFilterForm(self.request.GET)
+        return filter_bookings(self.filter_form.filters())
+
+    def get_context_data(self, **kwargs):
+        """Добавить форму фильтров и общее число записей в контекст"""
+        context = super().get_context_data(**kwargs)
+        return self.get_mixin_context(
+            context,
+            form=self.filter_form,
+            total_bookings=context["page_obj"].paginator.count,
+        )
 
 
-def booking_detail(request: HttpRequest, booking_id: int) -> HttpResponse:
+class BookingDetailView(DataMixin, DetailView):
     """Карточка бронирования: питомец, владелец, место, срок и стоимость"""
-    booking = get_object_or_404(
-        Booking.objects.with_related(),
-        pk=booking_id,
-    )
-    return render(
-        request,
-        "bookings/booking_detail.html",
-        {"booking": booking},
-    )
+
+    model = Booking
+    template_name = "bookings/booking_detail.html"
+    context_object_name = "booking"
+    pk_url_kwarg = "booking_id"
+
+    def get_queryset(self):
+        """Загрузить связанные объекты питомца, владельца и места"""
+        return Booking.objects.with_related()
+
+    def get_context_data(self, **kwargs):
+        """Добавить динамический заголовок с номером бронирования"""
+        context = super().get_context_data(**kwargs)
+        return self.get_mixin_context(
+            context,
+            title=f"Бронирование № {self.object.pk}",
+        )
 
 
 def initial_from_query(request: HttpRequest) -> dict:
@@ -91,40 +115,56 @@ def initial_from_query(request: HttpRequest) -> dict:
     return {key: value for key, value in initial.items() if value}
 
 
-def booking_create(request: HttpRequest) -> HttpResponse:
-    """Форма новой брони: GET показывает форму, POST проверяет и сохраняет"""
-    if request.method == "POST":
-        form = BookingForm(request.POST)
-        if form.is_valid():
-            booking = form.save()
-            messages.success(
-                request, f"Бронирование № {booking.pk} оформлено"
-            )
-            return redirect(booking)
-    else:
-        form = BookingForm(initial=initial_from_query(request))
-    context = {"form": form, "title": "Новое бронирование"}
-    return render(request, "bookings/booking_form.html", context)
+class BookingCreateView(DataMixin, CreateView):
+    """Создание нового бронирования через форму BookingForm"""
+
+    model = Booking
+    form_class = BookingForm
+    template_name = "bookings/booking_form.html"
+    context_object_name = "booking"
+    title_page = "Новое бронирование"
+
+    def get_initial(self):
+        """Подставить питомца или место из параметров запроса"""
+        return initial_from_query(self.request)
+
+    def form_valid(self, form):
+        """Сохранить бронирование и показать сообщение об успехе"""
+        response = super().form_valid(form)
+        messages.success(
+            self.request, f"Бронирование № {self.object.pk} оформлено"
+        )
+        return response
 
 
-def booking_update(request: HttpRequest, booking_id: int) -> HttpResponse:
-    """Изменение активной брони той же формой с instance"""
-    booking = get_object_or_404(Booking.objects.active(), pk=booking_id)
-    if request.method == "POST":
-        form = BookingForm(request.POST, instance=booking)
-        if form.is_valid():
-            form.save()
-            messages.success(request,
-                             f"Бронирование № {booking.pk} изменено")
-            return redirect(booking)
-    else:
-        form = BookingForm(instance=booking)
-    context = {
-        "form": form,
-        "booking": booking,
-        "title": f"Изменение бронирования № {booking.pk}",
-    }
-    return render(request, "bookings/booking_form.html", context)
+class BookingUpdateView(DataMixin, UpdateView):
+    """Изменение активного бронирования через форму BookingForm"""
+
+    model = Booking
+    form_class = BookingForm
+    template_name = "bookings/booking_form.html"
+    context_object_name = "booking"
+    pk_url_kwarg = "booking_id"
+
+    def get_queryset(self):
+        """Разрешить редактирование только активных бронирований"""
+        return Booking.objects.active()
+
+    def get_context_data(self, **kwargs):
+        """Добавить заголовок с номером редактируемого бронирования"""
+        context = super().get_context_data(**kwargs)
+        return self.get_mixin_context(
+            context,
+            title=f"Изменение бронирования № {self.object.pk}",
+        )
+
+    def form_valid(self, form):
+        """Сохранить изменения и показать сообщение об успехе"""
+        response = super().form_valid(form)
+        messages.success(
+            self.request, f"Бронирование № {self.object.pk} изменено"
+        )
+        return response
 
 
 @require_POST

@@ -201,7 +201,7 @@ def test_booking_pagination_keeps_params(client, hotel):
     assert page.number == 2
     assert "status=active&amp;page=1" in response.content.decode()
     response = client.get("/bookings/", {"page": "999"})
-    assert response.context["page_obj"].number == 2
+    assert response.status_code == 404
 
 
 def test_statistics_skips_cancelled(client, hotel):

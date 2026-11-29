@@ -1,9 +1,9 @@
 from django.db.models import F
-from django.http import HttpRequest, HttpResponse
-from django.shortcuts import render
 from django.utils import timezone
+from django.views.generic import TemplateView
 
 from bookings.models import Booking
+from config.utils import DataMixin
 from src.constants import (
     ALLOWED_SPECIES,
     MEDIUM_ROOM_MAX_WEIGHT,
@@ -17,9 +17,12 @@ from src.constants import (
 UPCOMING_LIMIT = 3
 
 
-def index(request: HttpRequest) -> HttpResponse:
+class HomePageView(DataMixin, TemplateView):
     """Главная страница: описание гостиницы, условия приёма и разделы"""
-    context = {
+
+    template_name = "homepage/index.html"
+    title_page = "Главная"
+    extra_context = {
         "species": sorted(ALLOWED_SPECIES),
         "min_age_months": MIN_AGE_MONTHS,
         "size_small": SIZE_SMALL,
@@ -27,14 +30,20 @@ def index(request: HttpRequest) -> HttpResponse:
         "size_large": SIZE_LARGE,
         "small_max": SMALL_ROOM_MAX_WEIGHT,
         "medium_max": MEDIUM_ROOM_MAX_WEIGHT,
-        "upcoming": Booking.objects.active()
-        .filter(check_in__gte=timezone.localdate())
-        .order_by("check_in")
-        .values(
-            "id",
-            "check_in",
-            pet_name=F("pet__name"),
-            room_name=F("room__name"),
-        )[:UPCOMING_LIMIT],
     }
-    return render(request, "homepage/index.html", context)
+
+    def get_context_data(self, **kwargs):
+        """Добавить ближайшие активные заезды в контекст главной страницы"""
+        context = super().get_context_data(**kwargs)
+        context["upcoming"] = (
+            Booking.objects.active()
+            .filter(check_in__gte=timezone.localdate())
+            .order_by("check_in")
+            .values(
+                "id",
+                "check_in",
+                pet_name=F("pet__name"),
+                room_name=F("room__name"),
+            )[:UPCOMING_LIMIT]
+        )
+        return context
