@@ -454,6 +454,35 @@ GET даёт 405), ищет бронь среди активных и вызыв
 `get_mixin_context()`), задаёт `paginate_by = 5` по умолчанию и
 подключается первой в списке наследования.
 
+## Пользовательская подсистема и разграничение доступа
+
+Модель `users.User` унаследована от `AbstractUser` и подключена через
+`AUTH_USER_MODEL = "users.User"`. В административной панели используется
+`CustomUserAdmin(CyrillicSearchMixin, UserAdmin)` с вложенными таблицами
+питомцев и бронирований (`PetInline`, `BookingInline`).
+
+Реализованные маршруты в `users/urls.py` (`/users/...`):
+
+1. регистрация (`RegisterView`, `CustomUserCreationForm` с проверкой
+   уникальности `email` и запретом пароля, совпадающего с логином) и
+   страница подтверждения `register-done/`;
+2. вход (`LoginView` с `LoginForm`) и выход (`LogoutView`, POST + CSRF);
+3. профиль (`ProfileUpdateView` с `LoginRequiredMixin` и
+   `UserProfileForm`: редактирование `name`, `email`, `phone`, логин
+   только для чтения);
+4. смена и восстановление пароля (`PasswordChangeView`,
+   `PasswordResetView`, `PasswordResetConfirmView`), файловый почтовый
+   бэкенд `filebased.EmailBackend` (каталог `sent_emails/` исключён из
+   Git).
+
+Операции с бронированиями защищены `LoginRequiredMixin` и
+`@login_required`, выборки ограничены `user=request.user`, при создании
+владелец назначается на сервере (`form.instance.user = self.request.user`),
+а при обращении к чужому бронированию возвращается 404. В модели `Booking`
+добавлено пользовательское разрешение `bookings.cancel_booking`, настроена
+группа «Менеджеры бронирований» и контекстный процессор
+`users.context_processors.navigation_context` (`is_manager`).
+
 ## Анализ запросов
 
 При `DEBUG = True` подключается Django Debug Toolbar (панель справа на
@@ -699,10 +728,14 @@ pet-boarding/
 │   ├── context_processors.py   общие данные для всех шаблонов
 │   ├── urls.py
 │   └── views.py
-├── users/                      модель пользователя
+├── users/                      подсистема пользователей и аутентификации
 │   ├── migrations/
-│   ├── admin.py                UserAdmin и inline питомцев
-│   └── models.py               User
+│   ├── admin.py                CustomUserAdmin, PetInline и BookingInline
+│   ├── context_processors.py   признак is_manager для навигации
+│   ├── forms.py                LoginForm, CustomUserCreationForm, UserProfileForm
+│   ├── models.py               User(AbstractUser)
+│   ├── urls.py                 вход, выход, регистрация, профиль, пароли
+│   └── views.py                RegisterView, RegisterDoneView, ProfileUpdateView
 ├── rooms/                      модель и страницы мест
 │   ├── migrations/             миграции таблицы мест
 │   ├── admin.py                RoomAdmin и inline броней
@@ -780,7 +813,8 @@ pet-boarding/
     ├── test_database.py        схема и импорт базы ПР7
     ├── test_orm.py             модели, связи, ORM-запросы, страницы
     ├── test_forms.py           формы, создание, изменение, отмена, фото
-    └── test_cbv.py             классовые представления, пагинация, DataMixin
+    ├── test_cbv.py             классовые представления, пагинация, DataMixin
+    └── test_users_auth.py      пользователи, регистрация, профиль, права доступа
 ```
 
 ## Требования
@@ -852,7 +886,10 @@ pytest -v
     POST, 404 при повторной отмене, CSRF, загрузка и проверка фото;
 17. классовые представления и `DataMixin`: `TemplateView`, `ListView`,
     `DetailView`, `CreateView`, `UpdateView`, пагинация, `allow_empty`,
-    заголовки страниц и изоляция `extra_context`
+    заголовки страниц и изоляция `extra_context`;
+18. пользовательская подсистема: `AUTH_USER_MODEL`, регистрация,
+    валидация формы, вход/выход, профиль, смена и восстановление пароля,
+    разграничение доступа между пользователями, группы и разрешения
 
 Тесты ORM работают с отдельной временной базой, которую pytest-django
 создаёт и удаляет сам.

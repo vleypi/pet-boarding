@@ -1,4 +1,6 @@
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import (
     Avg,
     Count,
@@ -35,9 +37,8 @@ def stay_length(prefix: str = "") -> ExpressionWrapper:
     )
 
 
-def filter_bookings(filters: dict):
-    """Применить фильтры, поиск и сортировку к бронированиям"""
-    bookings = Booking.objects.with_related()
+def filter_bookings(bookings, filters: dict):
+    """Применить фильтры, поиск и сортировку к выборке бронирований"""
     if filters["status"]:
         bookings = bookings.filter(status=filters["status"])
     if filters["size"]:
@@ -49,14 +50,12 @@ def filter_bookings(filters: dict):
     if filters["date_to"]:
         bookings = bookings.filter(check_in__lte=filters["date_to"])
     if filters["q"]:
-        bookings = bookings.filter(
-            text_search(filters["q"], "pet__name", "pet__owner__name")
-        )
+        bookings = bookings.filter(text_search(filters["q"], "pet__name"))
     return bookings.order_by(*SORT_FIELDS[filters["sort"]])
 
 
-class BookingListView(DataMixin, ListView):
-    """Список бронирований с формой фильтров, сортировкой и страницами"""
+class BookingListView(LoginRequiredMixin, DataMixin, ListView):
+    """Список бронирований текущего пользователя с фильтрами и страницами"""
 
     model = Booking
     template_name = "bookings/booking_list.html"
@@ -68,9 +67,12 @@ class BookingListView(DataMixin, ListView):
     }
 
     def get_queryset(self):
-        """Сформировать выборку бронирований по фильтрам и сортировке"""
+        """Сформировать выборку бронирований текущего пользователя"""
         self.filter_form = BookingFilterForm(self.request.GET)
-        return filter_bookings(self.filter_form.filters())
+        bookings = Booking.objects.with_related().filter(
+            user=self.request.user
+        )
+        return filter_bookings(bookings, self.filter_form.filters())
 
     def get_context_data(self, **kwargs):
         """Добавить форму фильтров и общее число записей в контекст"""
@@ -82,8 +84,8 @@ class BookingListView(DataMixin, ListView):
         )
 
 
-class BookingDetailView(DataMixin, DetailView):
-    """Карточка бронирования: питомец, владелец, место, срок и стоимость"""
+class BookingDetailView(LoginRequiredMixin, DataMixin, DetailView):
+    """Карточка бронирования текущего пользователя"""
 
     model = Booking
     template_name = "bookings/booking_detail.html"
@@ -91,8 +93,8 @@ class BookingDetailView(DataMixin, DetailView):
     pk_url_kwarg = "booking_id"
 
     def get_queryset(self):
-        """Загрузить связанные объекты питомца, владельца и места"""
-        return Booking.objects.with_related()
+        """Загрузить только бронирования текущего пользователя"""
+        return Booking.objects.with_related().filter(user=self.request.user)
 
     def get_context_data(self, **kwargs):
         """Добавить динамический заголовок с номером бронирования"""
@@ -115,8 +117,8 @@ def initial_from_query(request: HttpRequest) -> dict:
     return {key: value for key, value in initial.items() if value}
 
 
-class BookingCreateView(DataMixin, CreateView):
-    """Создание нового бронирования через форму BookingForm"""
+class BookingCreateView(LoginRequiredMixin, DataMixin, CreateView):
+    """Создание нового бронирования авторизованным пользователем"""
 
     model = Booking
     form_class = BookingForm
@@ -129,7 +131,8 @@ class BookingCreateView(DataMixin, CreateView):
         return initial_from_query(self.request)
 
     def form_valid(self, form):
-        """Сохранить бронирование и показать сообщение об успехе"""
+        """Назначить владельцем текущего пользователя и сохранить бронь"""
+        form.instance.user = self.request.user
         response = super().form_valid(form)
         messages.success(
             self.request, f"Бронирование № {self.object.pk} оформлено"
@@ -137,8 +140,8 @@ class BookingCreateView(DataMixin, CreateView):
         return response
 
 
-class BookingUpdateView(DataMixin, UpdateView):
-    """Изменение активного бронирования через форму BookingForm"""
+class BookingUpdateView(LoginRequiredMixin, DataMixin, UpdateView):
+    """Изменение активного бронирования текущего пользователя"""
 
     model = Booking
     form_class = BookingForm
@@ -147,8 +150,8 @@ class BookingUpdateView(DataMixin, UpdateView):
     pk_url_kwarg = "booking_id"
 
     def get_queryset(self):
-        """Разрешить редактирование только активных бронирований"""
-        return Booking.objects.active()
+        """Разрешить редактирование только своих активных бронирований"""
+        return Booking.objects.active().filter(user=self.request.user)
 
     def get_context_data(self, **kwargs):
         """Добавить заголовок с номером редактируемого бронирования"""
@@ -167,10 +170,15 @@ class BookingUpdateView(DataMixin, UpdateView):
         return response
 
 
+@login_required
 @require_POST
 def booking_cancel(request: HttpRequest, booking_id: int) -> HttpResponse:
-    """Отменить активную бронь: запись остаётся, меняется статус"""
-    booking = get_object_or_404(Booking.objects.active(), pk=booking_id)
+    """Отменить свою активную бронь: запись остаётся, меняется статус"""
+    booking = get_object_or_404(
+        Booking.objects.active(),
+        pk=booking_id,
+        user=request.user,
+    )
     booking.cancel()
     messages.success(request, f"Бронирование № {booking.pk} отменено, "
                               "место освободилось")

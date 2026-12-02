@@ -22,7 +22,8 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def sample():
     """Владелец, питомец, место и активное бронирование"""
-    owner = User.objects.create(name="Иванова Анна", phone="+7 1")
+    owner = User.objects.create(username="anna", name="Иванова Анна",
+                                phone="+7 1")
     pet = Pet.objects.create(
         name="Барсик",
         species="кошка",
@@ -56,6 +57,7 @@ def test_homepage_cbv_and_title(client, sample):
 
 def test_booking_list_cbv_pagination_and_context(client, sample):
     """Список бронирований на ListView использует DataMixin и пагинацию"""
+    client.force_login(sample["owner"])
     assert BookingListView.paginate_by == 5
     assert BookingListView.allow_empty is True
     response = client.get("/bookings/")
@@ -68,6 +70,7 @@ def test_booking_list_cbv_pagination_and_context(client, sample):
 
 def test_booking_list_empty_and_bad_page(client, sample):
     """Пустая выборка даёт 200 (allow_empty), неверная страница даёт 404"""
+    client.force_login(sample["owner"])
     empty_resp = client.get("/bookings/", {"q": "Несуществующий"})
     assert empty_resp.status_code == 200
     assert (
@@ -79,6 +82,7 @@ def test_booking_list_empty_and_bad_page(client, sample):
 
 def test_booking_detail_cbv_and_title(client, sample):
     """Карточка бронирования на DetailView формирует заголовок с номером"""
+    client.force_login(sample["owner"])
     booking = sample["booking"]
     response = client.get(booking.get_absolute_url())
     assert response.status_code == 200
@@ -89,6 +93,7 @@ def test_booking_detail_cbv_and_title(client, sample):
 
 def test_booking_create_and_update_cbv_titles(client, sample):
     """CreateView и UpdateView передают заголовки через DataMixin"""
+    client.force_login(sample["owner"])
     create_resp = client.get("/bookings/create/")
     assert create_resp.status_code == 200
     assert create_resp.context["view"].__class__ is BookingCreateView

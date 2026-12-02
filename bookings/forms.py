@@ -12,7 +12,6 @@ SORT_FIELDS = {
     "check_in": ("check_in", "pk"),
     "-check_in": ("-check_in", "-pk"),
     "pet": ("pet__name", "check_in"),
-    "owner": ("pet__owner__name", "pet__name", "check_in"),
     "room": ("room__name", "check_in"),
     "price": ("-room__price_per_night", "check_in"),
 }
@@ -20,7 +19,6 @@ SORT_CHOICES = [
     ("check_in", "сначала ранние заезды"),
     ("-check_in", "сначала поздние заезды"),
     ("pet", "по кличке питомца"),
-    ("owner", "по владельцу"),
     ("room", "по месту"),
     ("price", "сначала дорогие места"),
 ]
@@ -55,7 +53,7 @@ class BookingFilterForm(forms.Form):
         widget=forms.TextInput(attrs={
             "class": "form-control",
             "type": "search",
-            "placeholder": "Кличка или владелец",
+            "placeholder": "Кличка питомца",
         }),
     )
     status = forms.ChoiceField(

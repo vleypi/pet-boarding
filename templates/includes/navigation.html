@@ -1,14 +1,30 @@
-{% load static %}
 <header class="border-bottom bg-white mb-4">
     <nav class="container d-flex flex-wrap align-items-center gap-3 py-3">
-        <a class="brand fw-bold text-decoration-none me-auto d-flex align-items-center gap-2"
+        <a class="brand fw-bold text-decoration-none me-auto"
            href="{% url 'homepage:index' %}">
-            <img class="site-logo" src="{% static 'homepage/img/logo.svg' %}" alt="{{ site_name }}">
             {{ site_name }}
         </a>
         <a class="link-secondary" href="{% url 'rooms:list' %}">Места <span class="badge text-bg-light">{{ rooms_count }}</span></a>
         <a class="link-secondary" href="{% url 'pets:list' %}">Питомцы</a>
         <a class="link-secondary" href="{% url 'bookings:list' %}">Бронирования <span class="badge text-bg-success" title="активные">{{ active_bookings_count }}</span></a>
         <a class="link-secondary" href="{% url 'bookings:statistics' %}">Статистика</a>
+
+        <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
+            {% if user.is_authenticated %}
+                <span class="fw-semibold">{{ user }}</span>
+                {% if is_manager %}
+                    <span class="badge text-bg-warning">Менеджер</span>
+                {% endif %}
+                <a class="link-secondary" href="{% url 'users:profile' %}">Мой профиль</a>
+                <a class="link-secondary" href="{% url 'users:password_change' %}">Сменить пароль</a>
+                <form method="post" action="{% url 'users:logout' %}" class="d-inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">Выйти</button>
+                </form>
+            {% else %}
+                <a class="btn btn-outline-primary btn-sm" href="{% url 'users:login' %}">Войти</a>
+                <a class="btn btn-primary btn-sm" href="{% url 'users:register' %}">Регистрация</a>
+            {% endif %}
+        </div>
     </nav>
 </header>

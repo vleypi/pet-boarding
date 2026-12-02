@@ -16,7 +16,8 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def data():
     """Владелец, кошка, щенок без прививок, два места и активная бронь"""
-    owner = User.objects.create(name="Иванова Анна", phone="+7 1")
+    owner = User.objects.create(username="anna", name="Иванова Анна",
+                                phone="+7 1")
     cat = Pet.objects.create(name="Барсик", species="кошка", age_months=18,
                              weight_kg=4.5, is_vaccinated=True, owner=owner)
     puppy = Pet.objects.create(name="Пушок", species="собака", age_months=2,
@@ -29,8 +30,8 @@ def data():
     start = timezone.localdate() + timedelta(days=10)
     booking = Booking.objects.create(pet=cat, room=small, check_in=start,
                                      check_out=start + timedelta(days=3))
-    return {"cat": cat, "puppy": puppy, "small": small, "large": large,
-            "start": start, "booking": booking}
+    return {"owner": owner, "cat": cat, "puppy": puppy, "small": small,
+            "large": large, "start": start, "booking": booking}
 
 
 def form_data(pet, room, check_in, nights=2):
@@ -112,6 +113,7 @@ def test_booking_form_check_out_before_check_in(data):
 
 def test_create_view_get_and_post(client, data):
     """GET показывает форму, POST создаёт бронь и переходит к ней"""
+    client.force_login(data["owner"])
     response = client.get("/bookings/create/",
                           {"room": data["small"].slug})
     assert response.status_code == 200
@@ -123,10 +125,12 @@ def test_create_view_get_and_post(client, data):
     assert response.status_code == 302
     assert response["Location"] == booking.get_absolute_url()
     assert booking.status == Booking.Status.ACTIVE
+    assert booking.user == data["owner"]
 
 
 def test_create_view_shows_busy_error(client, data):
     """Занятое место выводится ошибкой, бронь не создаётся"""
+    client.force_login(data["owner"])
     response = client.post("/bookings/create/", form_data(
         data["cat"], data["small"], data["start"] + timedelta(days=1)))
     assert response.status_code == 200
@@ -136,6 +140,7 @@ def test_create_view_shows_busy_error(client, data):
 
 def test_update_view_excludes_itself_from_busy_check(client, data):
     """Своя бронь не мешает сдвинуть даты внутри того же периода"""
+    client.force_login(data["owner"])
     booking = data["booking"]
     response = client.post(f"/bookings/{booking.pk}/edit/", form_data(
         data["cat"], data["small"], data["start"] + timedelta(days=1)))
@@ -146,6 +151,7 @@ def test_update_view_excludes_itself_from_busy_check(client, data):
 
 def test_cancel_view_post_only(client, data):
     """Отмена только через POST, повторная отмена даёт 404"""
+    client.force_login(data["owner"])
     booking = data["booking"]
     url = f"/bookings/{booking.pk}/cancel/"
     assert client.get(url).status_code == 405
@@ -158,6 +164,7 @@ def test_cancel_view_post_only(client, data):
 
 def test_cancelled_booking_frees_room(client, data):
     """После отмены место можно забронировать на те же даты"""
+    client.force_login(data["owner"])
     client.post(f"/bookings/{data['booking'].pk}/cancel/")
     form = BookingForm(form_data(data["cat"], data["small"], data["start"]))
     assert form.is_valid()
@@ -166,6 +173,7 @@ def test_cancelled_booking_frees_room(client, data):
 def test_csrf_is_required(data):
     """POST без CSRF-токена отклоняется"""
     strict = Client(enforce_csrf_checks=True)
+    strict.force_login(data["owner"])
     response = strict.post(f"/bookings/{data['booking'].pk}/cancel/")
     assert response.status_code == 403
 

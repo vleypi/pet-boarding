@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Case, Value, When
@@ -12,7 +13,6 @@ from src.constants import (
     SIZE_SMALL,
     SMALL_ROOM_MAX_WEIGHT,
 )
-from users.models import User
 
 
 class Pet(models.Model):
@@ -49,7 +49,7 @@ class Pet(models.Model):
         verbose_name="Размер места",
     )
     owner = models.ForeignKey(
-        User,
+        settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="pets",
         verbose_name="Владелец",

@@ -7,11 +7,6 @@ body {
     color: #8a4b2d;
 }
 
-.site-logo {
-    width: 36px;
-    height: 36px;
-}
-
 .room-card {
     border: 1px solid #e6d9cf;
     border-radius: 12px;
@@ -58,4 +53,15 @@ body {
 .room-photo-thumb {
     height: 160px;
     object-fit: cover;
+}
+
+form input[type="text"],
+form input[type="email"],
+form input[type="password"] {
+    display: block;
+    width: 100%;
+    padding: 0.375rem 0.75rem;
+    font-size: 1rem;
+    border: 1px solid #dee2e6;
+    border-radius: 0.375rem;
 }

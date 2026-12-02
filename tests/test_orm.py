@@ -18,8 +18,10 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def hotel():
     """Небольшая гостиница: два владельца, три питомца, три места, брони"""
-    anna = User.objects.create(name="Иванова Анна", phone="+7 1")
-    sergey = User.objects.create(name="Петров Сергей", phone="+7 2")
+    anna = User.objects.create(username="anna", name="Иванова Анна",
+                               phone="+7 1")
+    sergey = User.objects.create(username="sergey", name="Петров Сергей",
+                                 phone="+7 2")
     barsik = Pet.objects.create(name="Барсик", species="кошка",
                                 age_months=18, weight_kg=4.5,
                                 is_vaccinated=True, owner=anna)
@@ -148,6 +150,7 @@ def test_available_rooms_bad_dates(client, hotel):
                                  "/pets/999/", "/bookings/999/"])
 def test_missing_objects_return_404(client, hotel, url):
     """Несуществующий объект возвращает 404"""
+    client.force_login(hotel["anna"])
     assert client.get(url).status_code == 404
 
 
@@ -161,38 +164,44 @@ def test_pet_list_filter_and_search(client, hotel):
 
 def test_booking_list_filters(client, hotel):
     """Фильтры по статусу, размеру места и поиску по кличке"""
+    client.force_login(hotel["sergey"])
     response = client.get("/bookings/", {"status": "cancelled"})
-    assert response.context["page_obj"].paginator.count == 1
-    response = client.get("/bookings/", {"size": "малое",
-                                         "status": "active"})
     assert response.context["page_obj"].paginator.count == 1
     response = client.get("/bookings/", {"q": "рекс"})
     assert response.context["page_obj"].paginator.count == 2
+    client.force_login(hotel["anna"])
+    response = client.get("/bookings/", {"size": "малое",
+                                         "status": "active"})
+    assert response.context["page_obj"].paginator.count == 1
 
 
 def test_booking_list_sort_whitelist(client, hotel):
     """Сортировка только по разрешённым полям, остальное по умолчанию"""
+    client.force_login(hotel["sergey"])
     response = client.get("/bookings/", {"sort": "-check_in"})
     first = response.context["page_obj"][0]
     assert first.check_in == date(2026, 11, 1)
     response = client.get("/bookings/", {"sort": "pet__owner__phone"})
     assert "sort" in response.context["form"].errors
     first = response.context["page_obj"][0]
-    assert first.check_in == date(2026, 10, 1)
+    assert first.check_in == date(2026, 10, 3)
 
 
 def test_booking_list_bad_date_reported(client, hotel):
     """Неверная дата не применяется и выводится сообщение"""
+    client.force_login(hotel["anna"])
     response = client.get("/bookings/", {"date_from": "2026-13-40",
                                          "status": "active"})
     assert "date_from" in response.context["form"].errors
-    assert response.context["page_obj"].paginator.count == 2
+    assert response.context["page_obj"].paginator.count == 1
 
 
 def test_booking_pagination_keeps_params(client, hotel):
     """Страницы делятся по пять, ссылки сохраняют фильтры"""
+    client.force_login(hotel["anna"])
     for day in range(1, 8):
         Booking.objects.create(pet=hotel["barsik"], room=hotel["medium"],
+                               user=hotel["anna"],
                                check_in=date(2027, 1, day * 2),
                                check_out=date(2027, 1, day * 2 + 1))
     response = client.get("/bookings/", {"status": "active", "page": "2"})

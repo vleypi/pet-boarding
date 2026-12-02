@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
@@ -36,8 +37,8 @@ class BookingQuerySet(models.QuerySet):
         )
 
     def with_related(self):
-        """Загрузить питомца, владельца и место одним запросом"""
-        return self.select_related("pet__owner", "room")
+        """Загрузить питомца, владельца, место и пользователя одним запросом"""
+        return self.select_related("pet__owner", "room", "user")
 
 
 class BookingManager(models.Manager.from_queryset(BookingQuerySet)):
@@ -66,6 +67,14 @@ class Booking(models.Model):
         related_name="bookings",
         verbose_name="Место",
     )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="bookings",
+        null=True,
+        blank=True,
+        verbose_name="Пользователь",
+    )
     check_in = models.DateField(verbose_name="Дата заезда")
     check_out = models.DateField(
         verbose_name="Дата выезда",
@@ -86,6 +95,9 @@ class Booking(models.Model):
         ordering = ["check_in", "pk"]
         verbose_name = "Бронирование"
         verbose_name_plural = "Бронирования"
+        permissions = [
+            ("cancel_booking", "Может отменять любые бронирования"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(check_out__gt=models.F("check_in")),
@@ -159,6 +171,12 @@ class Booking(models.Model):
             errors["room"] = "Место уже занято на эти даты"
         if errors:
             raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        """Подставить владельца питомца, если пользователь не задан"""
+        if self.user_id is None and self.pet_id is not None:
+            self.user_id = self.pet.owner_id
+        super().save(*args, **kwargs)
 
     def cancel(self) -> None:
         """Отменить бронирование и сохранить только статус"""

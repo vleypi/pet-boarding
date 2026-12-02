@@ -52,7 +52,7 @@
                         <td class="text-end">{{ booking.cost }}</td>
                         <td>{% include "bookings/includes/booking_status.html" %}</td>
                         <td class="text-nowrap">
-                            {% if booking.is_active %}
+                            {% if booking.is_active and booking.user_id == user.id %}
                                 <a class="btn btn-sm btn-outline-primary" href="{% url 'bookings:update' booking.id %}">Изменить</a>
                                 <form method="post" action="{% url 'bookings:cancel' booking.id %}" class="d-inline">
                                     {% csrf_token %}

@@ -27,8 +27,14 @@ def import_all(conn: sqlite3.Connection) -> dict[str, int]:
         for model in (Booking, Pet, Room, User):
             model.objects.all().delete()
         users = User.objects.bulk_create(
-            User(id=row["id"], name=row["name"], phone=row["phone"],
-                 role=row["role"])
+            User(
+                id=row["id"],
+                username=f"user{row['id']}",
+                email=f"user{row['id']}@example.com",
+                name=row["name"],
+                phone=row["phone"],
+                role=row["role"],
+            )
             for row in read_rows(conn, "users")
         )
         rooms = Room.objects.bulk_create(
@@ -37,16 +43,19 @@ def import_all(conn: sqlite3.Connection) -> dict[str, int]:
                  slug=room_slug(row["name"], row["id"]))
             for row in read_rows(conn, "rooms")
         )
+        pet_rows = read_rows(conn, "pets")
+        pet_owners = {row["id"]: row["owner_id"] for row in pet_rows}
         pets = Pet.objects.bulk_create(
             Pet(id=row["id"], name=row["name"], species=row["species"],
                 age_months=row["age_months"], weight_kg=row["weight_kg"],
                 is_vaccinated=bool(row["is_vaccinated"]),
                 owner_id=row["owner_id"])
-            for row in read_rows(conn, "pets")
+            for row in pet_rows
         )
         bookings = Booking.objects.bulk_create(
             Booking(id=row["id"], pet_id=row["pet_id"],
                     room_id=row["room_id"],
+                    user_id=pet_owners[row["pet_id"]],
                     check_in=date.fromisoformat(row["check_in"]),
                     check_out=date.fromisoformat(row["check_out"]),
                     status=(Booking.Status.CANCELLED if row["is_cancelled"]

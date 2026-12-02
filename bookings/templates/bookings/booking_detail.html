@@ -20,7 +20,7 @@
         </div>
     </div>
 
-    {% if booking.is_active %}
+    {% if booking.is_active and booking.user_id == user.id %}
         <div class="d-flex gap-2 mb-4">
             <a class="btn btn-outline-primary" href="{% url 'bookings:update' booking.id %}">Изменить</a>
             <form method="post" action="{% url 'bookings:cancel' booking.id %}">
